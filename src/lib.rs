@@ -200,6 +200,7 @@ macro_rules! __state_enum {
             pub struct [<$base StatePlugin>];
             impl $crate::__private::bevy_app::Plugin for [<$base StatePlugin>] {
                 fn build(&self, app: &mut $crate::__private::bevy_app::App) {
+                    use $crate::__private::bevy_state::app::AppExtStates;
                     app.init_state::<[<$base State>]>();
 
                     <Self as [<$base StatePluginExt>]>::configure(self, app);
@@ -344,7 +345,8 @@ macro_rules! __sub_state_enum {
             pub struct [<$base StatePlugin>];
             impl $crate::__private::bevy_app::Plugin for [<$base StatePlugin>] {
                 fn build(&self, app: &mut $crate::__private::bevy_app::App) {
-                    app.add_state::<[<$base State>]>();
+                    use $crate::__private::bevy_state::app::AppExtStates;
+                    app.add_sub_state::<[<$base State>]>();
 
                     <Self as [<$base StatePluginExt>]>::configure(self, app);
                 }
