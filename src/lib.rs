@@ -336,6 +336,19 @@ macro_rules! __sub_state_enum {
                 #[default]
                 $( $state, )*
             }
+
+            pub trait [<$base StatePluginExt>] {
+                fn configure(&self, _app: &mut $crate::__private::bevy_app::App) {}
+            }
+
+            pub struct [<$base StatePlugin>];
+            impl $crate::__private::bevy_app::Plugin for [<$base StatePlugin>] {
+                fn build(&self, app: &mut $crate::__private::bevy_app::App) {
+                    app.add_state::<[<$base State>]>();
+
+                    <Self as [<$base StatePluginExt>]>::configure(self, app);
+                }
+            }
         }
     };
 }
