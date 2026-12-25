@@ -1,0 +1,20 @@
+[package]
+name = "dawns_states"
+version = "0.1.0"
+edition = "2024"
+description = "Macros and helpers for defining ordered states and sub-states in Bevy"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/ohkannaduh/dawns-states"
+keywords = ["bevy", "gamedev", "state", "macro"]
+categories = ["game-development"]
+
+[dependencies]
+bevy_app = "0.20.1"
+bevy_ecs = "0.20.1"
+bevy_state = "0.20.1"
+paste = "1.0.15"
+
+bevy_egui = { version = "0.43.1", optional = true }
+
+[features]
+bevy_egui = ["dep:bevy_egui"]
