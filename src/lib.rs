@@ -2,6 +2,7 @@
 pub mod __private {
     pub use ::bevy_app;
     pub use ::bevy_ecs;
+    pub use ::bevy_picking;
     pub use ::bevy_state;
     pub use ::paste;
 
@@ -9,7 +10,10 @@ pub mod __private {
     pub use ::bevy_egui;
 }
 
+use __private::bevy_ecs::observer::On;
 use __private::bevy_ecs::system::{Res, ResMut, SystemParam};
+use __private::bevy_picking::events::PointerClick;
+use __private::bevy_picking::pointer::PointerButton;
 use __private::bevy_state::{prelude::*, state::FreelyMutableState};
 
 pub trait TransitionableState: States + FreelyMutableState {
@@ -17,6 +21,12 @@ pub trait TransitionableState: States + FreelyMutableState {
 
     fn advance(mut state: StateTransition<Self>) {
         state.next();
+    }
+
+    fn advance_on_click(click: On<PointerClick>, mut state: StateTransition<Self>) {
+        if click.button == PointerButton::Primary {
+            state.next();
+        }
     }
 }
 

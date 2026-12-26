@@ -1,6 +1,6 @@
 [package]
 name = "dawns_states"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 description = "Macros and helpers for defining ordered states and sub-states in Bevy"
 license = "MIT OR Apache-2.0"
@@ -12,6 +12,7 @@ categories = ["game-development"]
 bevy_app = "0.20.1"
 bevy_ecs = "0.20.1"
 bevy_state = "0.20.1"
+bevy_picking = "0.20.1"
 paste = "1.0.15"
 
 bevy_egui = { version = "0.43.1", optional = true }

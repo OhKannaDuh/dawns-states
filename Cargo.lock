@@ -1836,11 +1836,12 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "dawns_states"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "bevy_app",
  "bevy_ecs",
  "bevy_egui",
+ "bevy_picking",
  "bevy_state",
  "paste",
 ]
