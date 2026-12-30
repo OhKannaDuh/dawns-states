@@ -195,19 +195,17 @@ macro_rules! state {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __state_enum {
-    ($base:ident { $( $state:ident ),* }) => {
+    ($base:ident { $( $state:ident ),+ }) => {
         $crate::__private::paste::paste! {
-            #[derive(
-                $crate::__private::bevy_state::prelude::States,
-                Debug, Clone, PartialEq, Eq, Hash, Default
-            )]
-            #[cfg_attr(
-                feature = "serialize",
-                derive($crate::__private::serde::Serialize, $crate::__private::serde::Deserialize)
-            )]
-            pub enum [<$base State>] {
-                #[default]
-                $( $state, )*
+            $crate::__maybe_derive_serde! {
+                #[derive(
+                    $crate::__private::bevy_state::prelude::States,
+                    Debug, Clone, Copy, PartialEq, Eq, Hash, Default
+                )]
+                pub enum [<$base State>] {
+                    #[default]
+                    $( $state, )*
+                }
             }
 
             pub trait [<$base StatePluginExt>] {
@@ -341,22 +339,20 @@ macro_rules! sub_state {
 macro_rules! __sub_state_enum {
     (
         $base:ident($parent:path = $exact:path) => {
-            $( $state:ident ),* $(,)?
+            $( $state:ident ),+ $(,)?
         }
     ) => {
         $crate::__private::paste::paste! {
-            #[derive(
-                $crate::__private::bevy_state::prelude::SubStates,
-                Debug, Clone, PartialEq, Eq, Hash, Default, Copy
-            )]
-            #[source($parent = $exact)]
-            #[cfg_attr(
-                feature = "serialize",
-                derive($crate::__private::serde::Serialize, $crate::__private::serde::Deserialize)
-            )]
-            pub enum [<$base State>] {
-                #[default]
-                $( $state, )*
+            $crate::__maybe_derive_serde! {
+                #[derive(
+                    $crate::__private::bevy_state::prelude::SubStates,
+                    Debug, Clone, Copy, PartialEq, Eq, Hash, Default
+                )]
+                #[source($parent = $exact)]
+                pub enum [<$base State>] {
+                    #[default]
+                    $( $state, )*
+                }
             }
 
             pub trait [<$base StatePluginExt>] {
@@ -601,4 +597,23 @@ macro_rules! __on_gui_impl_item {
 #[cfg(not(feature = "bevy_egui"))]
 macro_rules! __on_gui_impl_item {
     ($base:ident, $state:ident) => {};
+}
+
+#[doc(hidden)]
+#[macro_export]
+#[cfg(feature = "serialize")]
+macro_rules! __maybe_derive_serde {
+    ($($item:tt)*) => {
+        #[derive($crate::__private::serde::Serialize, $crate::__private::serde::Deserialize)]
+        $($item)*
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+#[cfg(not(feature = "serialize"))]
+macro_rules! __maybe_derive_serde {
+    ($($item:tt)*) => {
+        $($item)*
+    };
 }
