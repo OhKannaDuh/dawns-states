@@ -8,6 +8,9 @@ pub mod __private {
 
     #[cfg(feature = "bevy_egui")]
     pub use ::bevy_egui;
+
+    #[cfg(feature = "serialize")]
+    pub use ::serde;
 }
 
 use __private::bevy_ecs::observer::On;
@@ -198,6 +201,10 @@ macro_rules! __state_enum {
                 $crate::__private::bevy_state::prelude::States,
                 Debug, Clone, PartialEq, Eq, Hash, Default
             )]
+            #[cfg_attr(
+                feature = "serialize",
+                derive($crate::__private::serde::Serialize, $crate::__private::serde::Deserialize)
+            )]
             pub enum [<$base State>] {
                 #[default]
                 $( $state, )*
@@ -343,6 +350,10 @@ macro_rules! __sub_state_enum {
                 Debug, Clone, PartialEq, Eq, Hash, Default, Copy
             )]
             #[source($parent = $exact)]
+            #[cfg_attr(
+                feature = "serialize",
+                derive($crate::__private::serde::Serialize, $crate::__private::serde::Deserialize)
+            )]
             pub enum [<$base State>] {
                 #[default]
                 $( $state, )*
