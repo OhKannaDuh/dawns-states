@@ -105,84 +105,26 @@ macro_rules! __impl_state_transitions {
 
 #[macro_export]
 macro_rules! state {
-    // Transitions + fallback
     (
         $base:ident => { $( $state:ident ),* $(,)? }
-        transitions { $( $from:ident => $to:ident ),* $(,)? }
-        fallback => $fallback:ident
+        $( transitions { $( $from:ident => $to:ident ),* $(,)? } )?
+        $( fallback => $fallback:ident )?
+        $( configure(|$plugin:ident, $app:ident| $body:block) )?
     ) => {
         $crate::__state_enum!($base { $( $state ),* });
 
         $crate::__private::paste::paste! {
-            impl $crate::TransitionableState for [<$base State>] {
-                fn next(&self) -> Self {
-                    match self {
-                        $( Self::$from => Self::$to, )*
-                        _ => Self::$fallback,
-                    }
-                }
-            }
+            $crate::__impl_state_transitions!(
+                [<$base State>];
+                $( transitions { $( $from => $to ),* } )?
+                $( fallback => $fallback )?
+            );
         }
 
-        $crate::__impl_state_app_ext! {
-            $base {
-                $( $state ),*
-            }
-        }
-    };
-
-    // Transitions only
-    (
-        $base:ident => { $( $state:ident ),* $(,)? }
-        transitions { $( $from:ident => $to:ident ),* $(,)? }
-    ) => {
-        $crate::__state_enum!($base { $( $state ),* });
-
-        $crate::__private::paste::paste! {
-            impl $crate::TransitionableState for [<$base State>] {
-                fn next(&self) -> Self {
-                    match self {
-                        $( Self::$from => Self::$to, )*
-                        _ => self.clone(),
-                    }
-                }
-            }
-        }
-
-        $crate::__impl_state_app_ext! {
-            $base {
-                $( $state ),*
-            }
-        }
-    };
-
-    // Fallback only
-    (
-        $base:ident => { $( $state:ident ),* $(,)? }
-        fallback => $fallback:ident
-    ) => {
-        $crate::__state_enum!($base { $( $state ),* });
-
-        $crate::__private::paste::paste! {
-            impl $crate::TransitionableState for [<$base State>] {
-                fn next(&self) -> Self {
-                    Self::$fallback
-                }
-            }
-        }
-
-        $crate::__impl_state_app_ext! {
-            $base {
-                $( $state ),*
-            }
-        }
-    };
-
-    // Neither
-    (
-        $base:ident => { $( $state:ident ),* $(,)? }
-    ) => {
-        $crate::__state_enum!($base { $( $state ),* });
+        $crate::__impl_state_plugin_ext!(
+            $base;
+            $( configure(|$plugin, $app| $body) )?
+        );
 
         $crate::__impl_state_app_ext! {
             $base {
@@ -227,103 +169,29 @@ macro_rules! __state_enum {
 
 #[macro_export]
 macro_rules! sub_state {
-    // Transitions + fallback
     (
         $base:ident($parent:path = $exact:path) => {
             $( $state:ident ),* $(,)?
         }
-        transitions {
-            $( $from:ident => $to:ident ),* $(,)?
-        }
-        fallback => $fallback:ident
+        $( transitions { $( $from:ident => $to:ident ),* $(,)? } )?
+        $( fallback => $fallback:ident )?
+        $( configure(|$plugin:ident, $app:ident| $body:block) )?
     ) => {
         $crate::__sub_state_enum!(
             $base($parent = $exact) => { $( $state ),* }
         );
 
         $crate::__private::paste::paste! {
-            impl $crate::TransitionableState for [<$base State>] {
-                fn next(&self) -> Self {
-                    match self {
-                        $( Self::$from => Self::$to, )*
-                        _ => Self::$fallback,
-                    }
-                }
-            }
+            $crate::__impl_state_transitions!(
+                [<$base State>];
+                $( transitions { $( $from => $to ),* } )?
+                $( fallback => $fallback )?
+            );
         }
 
-        $crate::__impl_state_app_ext! {
-            $base {
-                $( $state ),*
-            }
-        }
-    };
-
-    // Transitions only
-    (
-        $base:ident($parent:path = $exact:path) => {
-            $( $state:ident ),* $(,)?
-        }
-        transitions {
-            $( $from:ident => $to:ident ),* $(,)?
-        }
-    ) => {
-        $crate::__sub_state_enum!(
-            $base($parent = $exact) => { $( $state ),* }
-        );
-
-        $crate::__private::paste::paste! {
-            impl $crate::TransitionableState for [<$base State>] {
-                fn next(&self) -> Self {
-                    match self {
-                        $( Self::$from => Self::$to, )*
-                        _ => self.clone(),
-                    }
-                }
-            }
-        }
-
-        $crate::__impl_state_app_ext! {
-            $base {
-                $( $state ),*
-            }
-        }
-    };
-
-    // Fallback only
-    (
-        $base:ident($parent:path = $exact:path) => {
-            $( $state:ident ),* $(,)?
-        }
-        fallback => $fallback:ident
-    ) => {
-        $crate::__sub_state_enum!(
-            $base($parent = $exact) => { $( $state ),* }
-        );
-
-        $crate::__private::paste::paste! {
-            impl $crate::TransitionableState for [<$base State>] {
-                fn next(&self) -> Self {
-                    Self::$fallback
-                }
-            }
-        }
-
-        $crate::__impl_state_app_ext! {
-            $base {
-                $( $state ),*
-            }
-        }
-    };
-
-    // Neither
-    (
-        $base:ident($parent:path = $exact:path) => {
-            $( $state:ident ),* $(,)?
-        }
-    ) => {
-        $crate::__sub_state_enum!(
-            $base($parent = $exact) => { $( $state ),* }
+        $crate::__impl_state_plugin_ext!(
+            $base;
+            $( configure(|$plugin, $app| $body) )?
         );
 
         $crate::__impl_state_app_ext! {
@@ -615,5 +483,26 @@ macro_rules! __maybe_derive_serde {
 macro_rules! __maybe_derive_serde {
     ($($item:tt)*) => {
         $($item)*
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __impl_state_plugin_ext {
+    ($base:ident;) => {
+        $crate::__private::paste::paste! {
+            impl [<$base StatePluginExt>] for [<$base StatePlugin>] {}
+        }
+    };
+
+    ($base:ident; configure(|$plugin:ident, $app:ident| $body:block)) => {
+        $crate::__private::paste::paste! {
+            impl [<$base StatePluginExt>] for [<$base StatePlugin>] {
+                fn configure(&self, $app: &mut $crate::__private::bevy_app::App) {
+                    let $plugin = self;
+                    $body
+                }
+            }
+        }
     };
 }
