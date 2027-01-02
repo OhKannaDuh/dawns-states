@@ -11,6 +11,14 @@ pub mod __private {
 
     #[cfg(feature = "serialize")]
     pub use ::serde;
+
+    pub fn add_transition_logger<S: bevy_state::state::States>(app: &mut bevy_app::App) {
+        #[cfg(all(feature = "log_transitions", debug_assertions))]
+        app.add_systems(
+            bevy_app::PreUpdate,
+            bevy_dev_tools::states::log_transitions::<S>,
+        );
+    }
 }
 
 use __private::bevy_ecs::observer::On;
@@ -57,6 +65,22 @@ pub fn next_state<T: TransitionableState>(mut state: crate::StateTransition<T>) 
     state.next();
 }
 
+// -----------------------------------------------------------------------------
+// State transition generation
+// -----------------------------------------------------------------------------
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __state_transition_fallback {
+    ($state:expr, $fallback:ident) => {
+        Self::$fallback
+    };
+
+    ($state:expr) => {
+        $state.clone()
+    };
+}
+
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __impl_state_transitions {
@@ -65,27 +89,15 @@ macro_rules! __impl_state_transitions {
     (
         $state:ty;
         transitions { $( $from:ident => $to:ident ),* $(,)? }
-        fallback => $fallback:ident
+        $( fallback => $fallback:ident )?
     ) => {
         impl $crate::TransitionableState for $state {
             fn next(&self) -> Self {
                 match self {
                     $( Self::$from => Self::$to, )*
-                    _ => Self::$fallback,
-                }
-            }
-        }
-    };
-
-    (
-        $state:ty;
-        transitions { $( $from:ident => $to:ident ),* $(,)? }
-    ) => {
-        impl $crate::TransitionableState for $state {
-            fn next(&self) -> Self {
-                match self {
-                    $( Self::$from => Self::$to, )*
-                    _ => self.clone(),
+                    _ => $crate::__state_transition_fallback!(
+                        self $(, $fallback)?
+                    ),
                 }
             }
         }
@@ -103,13 +115,17 @@ macro_rules! __impl_state_transitions {
     };
 }
 
+// -----------------------------------------------------------------------------
+// Public state macros
+// -----------------------------------------------------------------------------
+
 #[macro_export]
 macro_rules! state {
     (
         $base:ident => { $( $state:ident ),* $(,)? }
         $( transitions { $( $from:ident => $to:ident ),* $(,)? } )?
         $( fallback => $fallback:ident )?
-        $( configure(|$plugin:ident, $app:ident| $body:block) )?
+        $( configure($($configure:tt)*) )?
     ) => {
         $crate::__state_enum!($base { $( $state ),* });
 
@@ -123,45 +139,12 @@ macro_rules! state {
 
         $crate::__impl_state_plugin_ext!(
             $base;
-            $( configure(|$plugin, $app| $body) )?
+            $( configure($($configure)*) )?
         );
 
         $crate::__impl_state_app_ext! {
             $base {
                 $( $state ),*
-            }
-        }
-    };
-}
-
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __state_enum {
-    ($base:ident { $( $state:ident ),+ }) => {
-        $crate::__private::paste::paste! {
-            $crate::__maybe_derive_serde! {
-                #[derive(
-                    $crate::__private::bevy_state::prelude::States,
-                    Debug, Clone, Copy, PartialEq, Eq, Hash, Default
-                )]
-                pub enum [<$base State>] {
-                    #[default]
-                    $( $state, )*
-                }
-            }
-
-            pub trait [<$base StatePluginExt>] {
-                fn configure(&self, _app: &mut $crate::__private::bevy_app::App) {}
-            }
-
-            pub struct [<$base StatePlugin>];
-            impl $crate::__private::bevy_app::Plugin for [<$base StatePlugin>] {
-                fn build(&self, app: &mut $crate::__private::bevy_app::App) {
-                    use $crate::__private::bevy_state::app::AppExtStates;
-                    app.init_state::<[<$base State>]>();
-
-                    <Self as [<$base StatePluginExt>]>::configure(self, app);
-                }
             }
         }
     };
@@ -175,7 +158,7 @@ macro_rules! sub_state {
         }
         $( transitions { $( $from:ident => $to:ident ),* $(,)? } )?
         $( fallback => $fallback:ident )?
-        $( configure(|$plugin:ident, $app:ident| $body:block) )?
+        $( configure($($configure:tt)*) )?
     ) => {
         $crate::__sub_state_enum!(
             $base($parent = $exact) => { $( $state ),* }
@@ -191,7 +174,7 @@ macro_rules! sub_state {
 
         $crate::__impl_state_plugin_ext!(
             $base;
-            $( configure(|$plugin, $app| $body) )?
+            $( configure($($configure)*) )?
         );
 
         $crate::__impl_state_app_ext! {
@@ -199,6 +182,60 @@ macro_rules! sub_state {
                 $( $state ),*
             }
         }
+    };
+}
+
+// -----------------------------------------------------------------------------
+// Enum and plugin generation
+// -----------------------------------------------------------------------------
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __state_plugin {
+    ($base:ident, $register:ident) => {
+        $crate::__private::paste::paste! {
+            pub trait [<$base StatePluginExt>] {
+                fn configure(&self, _app: &mut $crate::__private::bevy_app::App) {}
+            }
+
+            pub struct [<$base StatePlugin>];
+
+            impl $crate::__private::bevy_app::Plugin for [<$base StatePlugin>] {
+                fn build(&self, app: &mut $crate::__private::bevy_app::App) {
+                    use $crate::__private::bevy_state::app::AppExtStates;
+
+                    #[cfg(feature = "log_transitions")]
+                    app.add_systems(
+                        $crate::__private::bevy_app::PreUpdate,
+                        bevy_dev_tools::log_transitions::<[<$base State>]>
+                    );
+
+                    app.$register::<[<$base State>]>();
+                    <Self as [<$base StatePluginExt>]>::configure(self, app);
+                }
+            }
+        }
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __state_enum {
+    ($base:ident { $( $state:ident ),+ $(,)? }) => {
+        $crate::__private::paste::paste! {
+            $crate::__maybe_derive_serde! {
+                #[derive(
+                    $crate::__private::bevy_state::prelude::States,
+                    Debug, Clone, Copy, PartialEq, Eq, Hash, Default
+                )]
+                pub enum [<$base State>] {
+                    #[default]
+                    $( $state, )*
+                }
+            }
+        }
+
+        $crate::__state_plugin!($base, init_state);
     };
 }
 
@@ -222,23 +259,15 @@ macro_rules! __sub_state_enum {
                     $( $state, )*
                 }
             }
-
-            pub trait [<$base StatePluginExt>] {
-                fn configure(&self, _app: &mut $crate::__private::bevy_app::App) {}
-            }
-
-            pub struct [<$base StatePlugin>];
-            impl $crate::__private::bevy_app::Plugin for [<$base StatePlugin>] {
-                fn build(&self, app: &mut $crate::__private::bevy_app::App) {
-                    use $crate::__private::bevy_state::app::AppExtStates;
-                    app.add_sub_state::<[<$base State>]>();
-
-                    <Self as [<$base StatePluginExt>]>::configure(self, app);
-                }
-            }
         }
+
+        $crate::__state_plugin!($base, add_sub_state);
     };
 }
+
+// -----------------------------------------------------------------------------
+// App extension generation
+// -----------------------------------------------------------------------------
 
 #[doc(hidden)]
 #[macro_export]
@@ -410,6 +439,10 @@ macro_rules! __impl_state_app_ext {
     };
 }
 
+// -----------------------------------------------------------------------------
+// Optional GUI schedule methods
+// -----------------------------------------------------------------------------
+
 #[doc(hidden)]
 #[macro_export]
 #[cfg(feature = "bevy_egui")]
@@ -467,12 +500,19 @@ macro_rules! __on_gui_impl_item {
     ($base:ident, $state:ident) => {};
 }
 
+// -----------------------------------------------------------------------------
+// Optional derives
+// -----------------------------------------------------------------------------
+
 #[doc(hidden)]
 #[macro_export]
 #[cfg(feature = "serialize")]
 macro_rules! __maybe_derive_serde {
     ($($item:tt)*) => {
-        #[derive($crate::__private::serde::Serialize, $crate::__private::serde::Deserialize)]
+        #[derive(
+            $crate::__private::serde::Serialize,
+            $crate::__private::serde::Deserialize
+        )]
         $($item)*
     };
 }
@@ -486,6 +526,10 @@ macro_rules! __maybe_derive_serde {
     };
 }
 
+// -----------------------------------------------------------------------------
+// Plugin configuration
+// -----------------------------------------------------------------------------
+
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __impl_state_plugin_ext {
@@ -495,10 +539,53 @@ macro_rules! __impl_state_plugin_ext {
         }
     };
 
+    ($base:ident; configure(|| $body:block)) => {
+        $crate::__private::paste::paste! {
+            impl [<$base StatePluginExt>] for [<$base StatePlugin>] {
+                fn configure(
+                    &self,
+                    _app: &mut $crate::__private::bevy_app::App,
+                ) {
+                    $body
+                }
+            }
+        }
+    };
+
+    ($base:ident; configure(|plugin| $body:block)) => {
+        $crate::__private::paste::paste! {
+            impl [<$base StatePluginExt>] for [<$base StatePlugin>] {
+                fn configure(
+                    &self,
+                    _app: &mut $crate::__private::bevy_app::App,
+                ) {
+                    let plugin = self;
+                    $body
+                }
+            }
+        }
+    };
+
+    ($base:ident; configure(|app| $body:block)) => {
+        $crate::__private::paste::paste! {
+            impl [<$base StatePluginExt>] for [<$base StatePlugin>] {
+                fn configure(
+                    &self,
+                    app: &mut $crate::__private::bevy_app::App,
+                ) {
+                    $body
+                }
+            }
+        }
+    };
+
     ($base:ident; configure(|$plugin:ident, $app:ident| $body:block)) => {
         $crate::__private::paste::paste! {
             impl [<$base StatePluginExt>] for [<$base StatePlugin>] {
-                fn configure(&self, $app: &mut $crate::__private::bevy_app::App) {
+                fn configure(
+                    &self,
+                    $app: &mut $crate::__private::bevy_app::App,
+                ) {
                     let $plugin = self;
                     $body
                 }
