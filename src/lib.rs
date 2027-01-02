@@ -12,13 +12,16 @@ pub mod __private {
     #[cfg(feature = "serialize")]
     pub use ::serde;
 
+    #[cfg(feature = "log_transitions")]
     pub fn add_transition_logger<S: bevy_state::state::States>(app: &mut bevy_app::App) {
-        #[cfg(all(feature = "log_transitions", debug_assertions))]
         app.add_systems(
             bevy_app::PreUpdate,
             bevy_dev_tools::states::log_transitions::<S>,
         );
     }
+
+    #[cfg(not(feature = "log_transitions"))]
+    pub fn add_transition_logger<S: bevy_state::state::States>(_app: &mut bevy_app::App) {}
 }
 
 use __private::bevy_ecs::observer::On;
@@ -204,13 +207,10 @@ macro_rules! __state_plugin {
                 fn build(&self, app: &mut $crate::__private::bevy_app::App) {
                     use $crate::__private::bevy_state::app::AppExtStates;
 
-                    #[cfg(feature = "log_transitions")]
-                    app.add_systems(
-                        $crate::__private::bevy_app::PreUpdate,
-                        bevy_dev_tools::log_transitions::<[<$base State>]>
-                    );
-
                     app.$register::<[<$base State>]>();
+
+                    $crate::__private::add_transition_logger::<[<$base State>]>(app);
+
                     <Self as [<$base StatePluginExt>]>::configure(self, app);
                 }
             }
